@@ -243,11 +243,11 @@ body.drag-active { user-select: none; -webkit-user-select: none; }
       <div class="screen-body" hidden>
         <ul class="list" id="stockList"></ul>
         <form class="add" id="stockForm">
-          <input type="text" id="stockInput" placeholder="Add a symbol, e.g. NVDA" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <input type="text" id="stockInput" placeholder="NVDA, AAPL, MSFT" autocapitalize="characters" autocomplete="off" spellcheck="false">
           <button class="btn primary" type="submit">Add</button>
         </form>
         <div class="chips" id="quickStocks"></div>
-        <p class="hint">Any Yahoo Finance symbol works: stocks (AAPL), ETFs (SPY), indices (^GSPC), crypto (BTC-USD). The label is what shows on the panel (up to about 6 characters). Drag <span class="grip-inline" aria-hidden="true"></span> to change the order they appear in.</p>
+        <p class="hint">Separate symbols with commas (30 total). Any Yahoo Finance symbol works: stocks (AAPL), ETFs (SPY), indices (^GSPC), crypto (BTC-USD). The label is what shows on the panel (up to about 6 characters). Drag <span class="grip-inline" aria-hidden="true"></span> to change the order they appear in.</p>
         <div class="field" style="margin-top:8px"><label for="sparkline">Sparkline
           <div class="hint">A chart of the trading session, stretched across its width whatever the time of day: green or red with a soft fill while the market is open, blue (the last session) while it's closed. While the market is open its latest price flashes slowly, green if the stock is up and red if it's down. Off shows the name, the price and the change on rows of their own, with a moon in the corner while the market is closed.</div></label>
           <div class="ctl"><label class="switch"><input type="checkbox" id="sparkline"><span></span></label></div></div>
@@ -566,6 +566,7 @@ const LEAGUES = [
   { key: 'nba', label: 'NBA', path: 'basketball/nba' },
   { key: 'nhl', label: 'NHL', path: 'hockey/nhl' },
 ];
+const MAX_STOCKS = 30; // Matches the limit in settings.cpp
 const QUICK = [
   { symbol: '^GSPC', label: 'S&P500', name: 'S&P 500' },
   { symbol: '^DJI', label: 'DOW', name: 'Dow' },
@@ -820,18 +821,34 @@ function renderStocks() {
     list.append(row);
   });
   const quick = $('quickStocks'); quick.replaceChildren();
+  if (cfg.stocks.length >= MAX_STOCKS) return;
   QUICK.filter(q => !cfg.stocks.some(s => s.symbol === q.symbol)).forEach(q =>
     quick.append(el('button', { class: 'chip', type: 'button',
       onclick: () => { cfg.stocks.push({ symbol: q.symbol, label: q.label }); renderStocks(); dirty(); } }, '+ ' + q.name)));
 }
 $('stockForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const sym = $('stockInput').value.trim().toUpperCase();
-  if (!sym) return;
-  if (cfg.stocks.some(s => s.symbol === sym)) { toast(sym + ' is already on the list'); return; }
-  cfg.stocks.push({ symbol: sym, label: '' });
-  $('stockInput').value = '';
-  renderStocks(); dirty();
+  const input = $('stockInput');
+  const symbols = input.value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+  if (!symbols.length) return;
+
+  const seen = new Set(cfg.stocks.map(s => s.symbol));
+  const overflow = [];
+  const before = cfg.stocks.length;
+  for (const symbol of symbols) {
+    if (seen.has(symbol)) continue;
+    seen.add(symbol);
+    if (cfg.stocks.length >= MAX_STOCKS) overflow.push(symbol);
+    else cfg.stocks.push({ symbol, label: '' });
+  }
+  const added = cfg.stocks.length - before;
+  if (!added && !overflow.length) {
+    toast(symbols.length === 1 ? symbols[0] + ' is already on the list' : 'All symbols are already on the list');
+    return;
+  }
+  input.value = overflow.join(', ');
+  if (added) { renderStocks(); dirty(); }
+  if (overflow.length) toast('Limit of ' + MAX_STOCKS + ' reached. Unadded symbols remain in the field.');
 });
 
 // ---------- teams ----------
